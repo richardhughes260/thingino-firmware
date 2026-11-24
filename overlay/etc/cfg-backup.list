@@ -24,6 +24,7 @@
 
 # Thingino application configs
 /etc/thingino.json
+/etc/raptor.conf
 
 # You can add more paths below, one per line:
 # /etc/prudynt.json
