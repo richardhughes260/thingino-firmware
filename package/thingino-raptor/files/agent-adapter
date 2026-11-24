@@ -45,7 +45,29 @@ agent_config_get() {
 	section=$1
 	key=$2
 	command -v raptorctl >/dev/null 2>&1 || return 0
-	raptorctl config get "$section" "$key" 2>/dev/null | tr -d '\r\n"'
+	# Single-key get only returns keys written in the config file.
+	# Omitted keys still have resolved/display values in the section dump
+	# (raptorctl config-get-section). Without this fallback the WebUI
+	# stream/OSD pages render blank; see themactep/thingino-firmware#1828.
+	value=$(raptorctl config get "$section" "$key" 2>/dev/null | tr -d '\r\n"')
+	if [ -n "$value" ]; then
+		printf '%s' "$value"
+		return 0
+	fi
+	value=$(raptorctl config get "$section" 2>/dev/null | awk -v k="$key" '
+		BEGIN { FS="=" }
+		{
+			name=$1
+			gsub(/^[ \t]+|[ \t]+$/, "", name)
+			if (name == k) {
+				val=$0
+				sub(/^[^=]*=[ \t]*/, "", val)
+				gsub(/[ \t\r]+$/, "", val)
+				print val
+				exit
+			}
+		}')
+	printf '%s' "$value"
 }
 
 agent_config_bool() {
@@ -866,7 +888,11 @@ agent_print_stream_config() {
 	printf '"fps":%s,' "$(agent_json_value_or "$(agent_stream_field "$stream_id" fps)" null)"
 	printf '"bitrate":%s,' "$(agent_json_value_or "$(agent_stream_field "$stream_id" bitrate)" null)"
 	printf '"gop":%s,' "$(agent_json_value_or "$(agent_stream_field "$stream_id" gop)" null)"
-	printf '"buffers":%s,' "$(agent_json_value_or "$(agent_stream_field "$stream_id" nr_vbs)" null)"
+	_nr_vbs=$(agent_stream_field "$stream_id" nr_vbs)
+	case "$_nr_vbs" in
+		"" | -1 | 0) _nr_vbs=2 ;;
+	esac
+	printf '"buffers":%s,' "$(agent_json_value_or "$_nr_vbs" null)"
 	_profile_raw=$(agent_stream_field "$stream_id" profile)
 	if [ -n "$_profile_raw" ]; then
 		printf '"profile":%s,' "$(agent_json_string "$(agent_profile_to_name "$_profile_raw")")"
