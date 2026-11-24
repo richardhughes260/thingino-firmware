@@ -1,1 +1,5 @@
-BR2_TARGET_UBOOT_LATEST_VERSION=y
+# Pin the 2026.07 release. BR2_TARGET_UBOOT_LATEST_VERSION now resolves to
+# 2026.10 in current Buildroot, which does not receive the Thingino patches
+# under package/all-patches/uboot/2026.07 (including isvp_t41nq_sfcnor_defconfig).
+BR2_TARGET_UBOOT_CUSTOM_VERSION=y
+BR2_TARGET_UBOOT_CUSTOM_VERSION_VALUE="2026.07"
