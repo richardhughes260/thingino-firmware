@@ -23,5 +23,9 @@
     "white_light_en": 47,
     "wlan": 78,
     "white": 48
+  },
+  "motion_white_light": {
+    "enabled": true,
+    "timeout_sec": 120
   }
 }

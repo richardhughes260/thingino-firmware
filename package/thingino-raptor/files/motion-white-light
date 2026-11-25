@@ -1,0 +1,130 @@
+#!/bin/sh
+# motion-white-light — night-only white flood on RMD motion.
+#
+# When raptor-motion (RMD) reports active motion and ric is in night,
+# turn the white light on via /usr/sbin/light. Turn it off timeout_sec
+# (default 120) after the last active motion. Retriggers extend the timer.
+# Does not touch IR or ircut. Config is in /etc/thingino.json:
+#   motion_white_light.enabled      (true/false)
+#   motion_white_light.timeout_sec  (seconds, default 120)
+
+JSON="${THINGINO_JSON:-/etc/thingino.json}"
+OWNED="${MOTION_WHITE_LIGHT_OWNED:-/run/motion-white-light.owned}"
+POLL="${MOTION_WHITE_LIGHT_POLL:-1}"
+
+log() {
+	msg="$(date '+%F %T') $*"
+	logger -t motion-white-light "$*" 2>/dev/null || true
+	echo "$msg"
+}
+
+cfg_get() {
+	command -v jct >/dev/null 2>&1 || return 0
+	jct "$JSON" get "motion_white_light.$1" 2>/dev/null | tr -d '\r\n"'
+}
+
+enabled() {
+	case "$(cfg_get enabled)" in
+		true|1|yes|on) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
+timeout_sec() {
+	val=$(cfg_get timeout_sec)
+	if [ -n "$val" ] && [ "$val" -ge 1 ] 2>/dev/null; then
+		printf '%s' "$val"
+	else
+		printf '120'
+	fi
+}
+
+is_night() {
+	st=$(raptorctl ric status 2>/dev/null) || return 1
+	printf '%s' "$st" | grep -q '"state"[[:space:]]*:[[:space:]]*"night"'
+}
+
+# active = real motion; cooldown is not a new detection (timer already running)
+motion_kind() {
+	status=$(raptorctl rmd status 2>/dev/null) || { printf 'idle'; return; }
+	state=$(printf '%s\n' "$status" | sed -n 's/.*"state"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+	case "$state" in
+		active|triggered|detecting) printf 'active' ;;
+		cooldown) printf 'cooldown' ;;
+		*) printf 'idle' ;;
+	esac
+}
+
+white_read() {
+	command -v light >/dev/null 2>&1 || { printf '0'; return; }
+	light white read 2>/dev/null | tr -d '\r\n'
+}
+
+turn_on() {
+	command -v light >/dev/null 2>&1 || return 1
+	if [ "$(white_read)" != "1" ]; then
+		light white on >/dev/null 2>&1 || return 1
+		log "white on (night motion)"
+	fi
+	touch "$OWNED"
+}
+
+turn_off_owned() {
+	if [ -f "$OWNED" ]; then
+		command -v light >/dev/null 2>&1 && light white off >/dev/null 2>&1 || true
+		rm -f "$OWNED"
+		log "white off"
+	fi
+}
+
+cleanup() {
+	turn_off_owned
+	exit 0
+}
+
+trap cleanup INT TERM HUP
+
+last=0
+prev="boot"
+
+while true; do
+	if ! enabled; then
+		turn_off_owned
+		last=0
+		if [ "$prev" != "disabled" ]; then
+			log "disabled"
+			prev=disabled
+		fi
+		sleep "$POLL"
+		continue
+	fi
+	if ! is_night; then
+		turn_off_owned
+		last=0
+		if [ "$prev" != "day" ]; then
+			log "day: light stays off (ircut untouched)"
+			prev=day
+		fi
+		sleep "$POLL"
+		continue
+	fi
+	kind=$(motion_kind)
+	now=$(date +%s)
+	if [ "$kind" = "active" ]; then
+		last=$now
+		turn_on
+	elif [ "$last" -gt 0 ]; then
+		to=$(timeout_sec)
+		if [ $((now - last)) -ge "$to" ]; then
+			turn_off_owned
+			last=0
+		fi
+	fi
+	if [ "$kind" != "$prev" ]; then
+		age=0
+		[ "$last" -gt 0 ] && age=$((now - last))
+		log "rmd=$kind ric=night timeout=$(timeout_sec)s since_last=${age}s"
+		prev=$kind
+	fi
+	sleep "$POLL"
+done
