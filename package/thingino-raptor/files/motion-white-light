@@ -12,6 +12,12 @@
 #   motion_white_light.min_motion_sec  (require this many continuous
 #                                       active seconds before ON; default 2)
 # A second detection within 3s also qualifies a new ON (detect_window_sec).
+#
+# False triggers: keep settle_sec / min_motion_sec, and/or lower RMD
+# sensitivity in /etc/raptor.conf under [motion] (0-4, this camera uses 3):
+#   raptorctl config set motion sensitivity <0-4>
+#   raptorctl config save
+# Live only (not persisted): raptorctl rmd sensitivity <0-4>
 
 JSON="${THINGINO_JSON:-/etc/thingino.json}"
 OWNED="${MOTION_WHITE_LIGHT_OWNED:-/run/motion-white-light.owned}"
@@ -192,6 +198,22 @@ while true; do
 	settling=0
 	in_settle && settling=1
 
+	# Resync with the GPIO. A manual `light white off` must not leave
+	# light_is_on=1 / the owned file, or motion will only extend the
+	# timer and never call turn_on. If the light is on but not owned,
+	# do not claim it.
+	hw=$(white_read)
+	if [ "$light_is_on" -eq 1 ] && [ "$hw" != "1" ]; then
+		rm -f "$OWNED"
+		light_is_on=0
+		last=0
+		begin_settle
+		settling=1
+		log "resync: light off (external); waiting for a new ON"
+	elif [ "$hw" = "1" ] && [ ! -f "$OWNED" ]; then
+		light_is_on=0
+	fi
+
 	if [ "$kind" = "active" ]; then
 		# rising edge
 		if [ "$prev" != "active" ]; then
@@ -206,8 +228,11 @@ while true; do
 		if [ "$settling" -eq 1 ]; then
 			:
 		elif [ "$light_is_on" -eq 1 ]; then
-			# already on: retrigger extends the off timer immediately
+			# already on (and owned): retrigger extends the off timer
 			last=$now
+		elif [ "$hw" = "1" ] && [ ! -f "$OWNED" ]; then
+			# On but not ours — do not claim it.
+			:
 		elif qualify_on "$now"; then
 			last=$now
 			turn_on
