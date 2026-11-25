@@ -26,6 +26,8 @@
   },
   "motion_white_light": {
     "enabled": true,
-    "timeout_sec": 120
+    "timeout_sec": 120,
+    "settle_sec": 5,
+    "min_motion_sec": 2
   }
 }
