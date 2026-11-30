@@ -1,3 +1,17 @@
+## About this fork
+
+This is a public fork of [themactep/thingino-firmware](https://github.com/themactep/thingino-firmware). The changes below were tested on a Wyze Cam 4 (Ingenic T41NQ, OS04D10).
+
+- **Flip fix on T41/OS04D10** — raptor-hal sensor-layer-only flip (`00b0e77`), on [`hcsc-flip`](https://github.com/richardhughes260/thingino-firmware/tree/hcsc-flip). Follow-up: [themactep/thingino-firmware#2135](https://github.com/themactep/thingino-firmware/issues/2135).
+- **Export/Import** — Web UI for cfg-backup archives, on [`pr/export-import`](https://github.com/richardhughes260/thingino-firmware/tree/pr/export-import).
+- **Cam 4 LEDs and white flood** — status LEDs and flood enable from `thingino.json`, on [`pr/cam4-leds`](https://github.com/richardhughes260/thingino-firmware/tree/pr/cam4-leds).
+- **IR-cut gain trigger** — `RAPTOR_IRCUT_TRIGGER=gain` for OS04D10, on [`pr/ircut-night-vision`](https://github.com/richardhughes260/thingino-firmware/tree/pr/ircut-night-vision).
+- **Night motion white light** — night-only flood with a 2-minute timeout, also on [`pr/ircut-night-vision`](https://github.com/richardhughes260/thingino-firmware/tree/pr/ircut-night-vision).
+
+`hcsc-flip` is the tested tree (Gino v4 base plus these changes). The `pr/*` branches are rebased onto current upstream `master`.
+
+---
+
 Thingino
 --------
 
